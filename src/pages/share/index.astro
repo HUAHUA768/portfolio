@@ -1,0 +1,139 @@
+---
+import { getCollection } from 'astro:content';
+import Base from '../../layouts/Base.astro';
+
+const shares = (await getCollection('shares')).sort((a, b) => a.data.order - b.data.order);
+
+const items = shares.map((s) => ({
+  name: s.data.name,
+  url: s.data.url,
+  logo: s.data.logo,
+  description: s.data.description,
+  tags: s.data.tags,
+  stars: s.data.stars,
+  host: s.data.url.replace(/^https?:\/\//, '').replace(/\/.*$/, ''),
+}));
+
+const tagList = [...new Set(items.flatMap((it) => it.tags))].sort();
+const STAR = 'M8 1.2l1.9 4.1 4.5.6-3.3 3.1.8 4.5L8 11.4l-3.9 2.1.8-4.5L1.6 5.9l4.5-.6L8 1.2Z';
+---
+
+<Base title="推荐分享" description="我用过、觉得值得推荐的工具和网站。">
+  <div class="subpage">
+    <a class="back" href="/">← 回首页</a>
+    <h1>推荐分享</h1>
+    <p class="page-sub">自己用过、觉得值得一看的东西。点卡片直达原站。</p>
+
+    <div class="share-tools">
+      <input
+        id="share-search"
+        class="share-search"
+        type="search"
+        placeholder="搜索名称或描述…"
+        aria-label="搜索推荐"
+        autocomplete="off"
+      />
+      <div class="share-tags" id="share-tags" role="group" aria-label="标签筛选">
+        <button class="share-tag active" type="button" data-tag="all">全部</button>
+        {tagList.map((tag) => <button class="share-tag" type="button" data-tag={tag}>{tag}</button>)}
+      </div>
+    </div>
+
+    <div class="share-grid" id="share-grid">
+      {
+        items.map((it) => (
+          <a
+            class="card share-card"
+            href={it.url}
+            target="_blank"
+            rel="noreferrer"
+            data-name={it.name}
+            data-desc={it.description}
+            data-tags={it.tags.join(',')}
+          >
+            <div class="share-head">
+              {it.logo ? (
+                <img class="share-logo" src={it.logo} alt={`${it.name} 图标`} loading="lazy" />
+              ) : (
+                <span class="share-logo share-logo-fallback" aria-hidden="true">
+                  {it.name.slice(0, 1).toUpperCase()}
+                </span>
+              )}
+              <div class="share-title">
+                <h2>{it.name}</h2>
+                <span class="share-host">{it.host}</span>
+              </div>
+            </div>
+
+            <div class="share-stars" aria-label={`评分 ${it.stars} / 5`}>
+              {[1, 2, 3, 4, 5].map((n) => (
+                <svg
+                  class:list={['star', { on: n <= it.stars }]}
+                  viewBox="0 0 16 16"
+                  fill="currentColor"
+                  aria-hidden="true"
+                >
+                  <path d={STAR} />
+                </svg>
+              ))}
+            </div>
+
+            <p class="share-desc">{it.description}</p>
+
+            <div class="chips">
+              {it.tags.map((tag) => (
+                <span class="chip">{tag}</span>
+              ))}
+            </div>
+          </a>
+        ))
+      }
+    </div>
+
+    <p class="share-empty" id="share-empty" hidden>没有找到相关资源</p>
+  </div>
+
+  <script>
+    function initShare() {
+      const grid = document.getElementById('share-grid');
+      const input = document.getElementById('share-search') as HTMLInputElement | null;
+      const tagBox = document.getElementById('share-tags');
+      const empty = document.getElementById('share-empty');
+      if (!grid || !input || !tagBox || !empty) return;
+
+      const cards = Array.from(grid.querySelectorAll<HTMLElement>('.share-card'));
+      const buttons = Array.from(tagBox.querySelectorAll<HTMLButtonElement>('.share-tag'));
+      let tag = 'all';
+
+      const apply = () => {
+        const q = input.value.trim().toLowerCase();
+        let shown = 0;
+        for (const card of cards) {
+          const name = (card.dataset.name ?? '').toLowerCase();
+          const desc = (card.dataset.desc ?? '').toLowerCase();
+          const tags = (card.dataset.tags ?? '').split(',');
+          const hitQuery = !q || name.includes(q) || desc.includes(q);
+          const hitTag = tag === 'all' || tags.includes(tag);
+          const ok = hitQuery && hitTag;
+          card.hidden = !ok;
+          if (ok) shown++;
+        }
+        empty.hidden = shown > 0;
+      };
+
+      input.addEventListener('input', apply);
+      for (const btn of buttons) {
+        btn.addEventListener('click', () => {
+          tag = btn.dataset.tag ?? 'all';
+          for (const b of buttons) b.classList.toggle('active', b === btn);
+          apply();
+        });
+      }
+
+      apply();
+    }
+
+    initShare();
+    document.addEventListener('astro:page-load', initShare);
+  </script>
+</Base>

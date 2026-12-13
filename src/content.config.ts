@@ -27,4 +27,17 @@ const projects = defineCollection({
   }),
 });
 
-export const collections = { projects, posts };
+const shares = defineCollection({
+  loader: glob({ pattern: '*.md', base: './src/content/shares' }),
+  schema: z.object({
+    name: z.string(),
+    url: z.string().url(),
+    logo: z.string().optional(),
+    description: z.string(),
+    tags: z.array(z.string()).default([]),
+    stars: z.number().min(0).max(5).default(0),
+    order: z.number().default(99),
+  }),
+});
+
+export const collections = { projects, posts, shares };
