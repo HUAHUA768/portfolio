@@ -163,7 +163,7 @@ const pickData = projects.map((p) => ({
     const colon = document.createElement('span');
     colon.className = 'colon';
     colon.innerHTML = '<i></i><i></i>';
-    clock.append(digits[0], digits[1], colon, digits[2], digits[3]);
+    clock.replaceChildren(digits[0], digits[1], colon, digits[2], digits[3]);
 
     const tick = () => {
       const n = new Date();
@@ -262,8 +262,7 @@ const pickData = projects.map((p) => ({
     });
     }
 
-    // 首次加载及每次视图切换回首页都要初始化卡片（时钟、日历、随机、按钮绑定）
-    initHome();
+    // astro:page-load 在首次加载和每次视图切换后都会触发，只挂它即可（再手动调一次会重复 append 出双份时钟）
     document.addEventListener('astro:page-load', initHome);
   </script>
 </Base>
