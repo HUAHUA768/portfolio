@@ -3,6 +3,15 @@ import { getCollection } from 'astro:content';
 import Base from '../../layouts/Base.astro';
 
 const posts = (await getCollection('posts')).sort((a, b) => b.data.date.valueOf() - a.data.date.valueOf());
+
+const grouped = new Map<string, typeof posts>();
+for (const post of posts) {
+  const year = String(post.data.date.getUTCFullYear());
+  if (!grouped.has(year)) grouped.set(year, []);
+  grouped.get(year)!.push(post);
+}
+const groups = [...grouped.entries()];
+const mmdd = (d: Date) => `${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`;
 ---
 
 <Base title="近期文章">
@@ -11,27 +20,37 @@ const posts = (await getCollection('posts')).sort((a, b) => b.data.date.valueOf(
     <h1>近期文章</h1>
     <p class="page-sub">写点东西，记下来。</p>
 
-    <div class="post-list">
+    {
+      posts.length === 0 && (
+        <div class="card">
+          <div class="prose"><p>还没有文章，第一篇正在路上。</p></div>
+        </div>
+      )
+    }
+
+    <div class="year-list">
       {
-        posts.length === 0 && (
-          <div class="card">
-            <div class="prose"><p>还没有文章，第一篇正在路上。</p></div>
-          </div>
-        )
-      }
-      {
-        posts.map((post) => (
-          <a class="card post-card" href={`/blog/${post.id}/`}>
-            <div class="post-meta">
-              <time datetime={post.data.date.toISOString().slice(0, 10)}>
-                {post.data.date.toISOString().slice(0, 10)}
-              </time>
-              {post.data.tags.map((tag) => <span class="chip">{tag}</span>)}
-            </div>
-            <h2>{post.data.title}</h2>
-            {post.data.description && <p class="desc">{post.data.description}</p>}
-            <span class="more">阅读全文 →</span>
-          </a>
+        groups.map(([year, items]) => (
+          <section class="card year-card">
+            <header class="year-head">
+              <h2>{year}</h2>
+              <span>{items.length} 篇</span>
+            </header>
+            <ul class="post-rows">
+              {items.map((post) => (
+                <li>
+                  <a class="post-row" href={`/blog/${post.id}/`}>
+                    <time datetime={post.data.date.toISOString().slice(0, 10)}>{mmdd(post.data.date)}</time>
+                    <span class="dot" aria-hidden="true"></span>
+                    <span class="title">{post.data.title}</span>
+                    <span class="tags">
+                      {post.data.tags.map((tag) => <span class="tag">#{tag}</span>)}
+                    </span>
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </section>
         ))
       }
     </div>
@@ -39,39 +58,88 @@ const posts = (await getCollection('posts')).sort((a, b) => b.data.date.valueOf(
 </Base>
 
 <style>
-  .post-list {
+  .year-list {
     display: flex;
     flex-direction: column;
     gap: 18px;
   }
-  .post-card {
-    display: block;
-    transition: transform 0.15s, border-color 0.15s;
-  }
-  .post-card:hover {
-    transform: translateY(-3px);
-    border-color: var(--brand);
-  }
-  .post-meta {
+  .year-head {
     display: flex;
-    align-items: center;
-    gap: 8px;
-    flex-wrap: wrap;
-    font-family: var(--mono);
-    font-size: 11px;
-    color: var(--secondary);
+    align-items: baseline;
+    gap: 12px;
     margin-bottom: 10px;
   }
-  .post-card h2 {
+  .year-head h2 {
     font-family: var(--display);
     font-weight: 500;
-    font-size: 1.35rem;
-    margin: 0 0 8px;
-    line-height: 1.35;
+    font-size: 1.25rem;
+    margin: 0;
   }
-  .post-card .desc {
+  .year-head span {
+    font-family: var(--mono);
+    font-size: 12px;
     color: var(--secondary);
+  }
+  .post-rows {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .post-row {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    min-height: 44px;
+    padding: 8px 0;
+    transition: color 0.15s;
+  }
+  .post-row time {
+    flex: none;
+    width: 44px;
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--secondary);
+  }
+  .dot {
+    position: relative;
+    flex: none;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--secondary);
+    transition: background 0.2s, height 0.2s, width 0.2s;
+  }
+  .post-row:hover .dot {
+    background: var(--brand);
+    width: 12px;
+    height: 12px;
+  }
+  .post-row .title {
+    flex: 1;
+    min-width: 0;
     font-size: 14px;
-    margin: 0 0 14px;
+    font-weight: 500;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    transition: color 0.15s, transform 0.15s;
+  }
+  .post-row:hover .title {
+    color: var(--brand);
+    transform: translateX(4px);
+  }
+  .post-row .tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    flex: none;
+  }
+  .post-row .tag {
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--secondary);
+  }
+  @media (max-width: 640px) {
+    .post-row .tags { display: none; }
   }
 </style>
