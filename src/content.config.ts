@@ -8,6 +8,7 @@ const posts = defineCollection({
     date: z.coerce.date(),
     description: z.string().optional(),
     tags: z.array(z.string()).default([]),
+    category: z.string().optional().default('未分类'),
     original: z.string().url().optional(),
   }),
 });

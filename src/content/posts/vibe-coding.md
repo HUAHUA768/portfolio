@@ -3,6 +3,7 @@ title: vibe coding开发技巧
 date: '2026-12-13'
 description: 用 AI Agent 写代码时的工具、提示词与工作习惯小结。
 tags: ['AI', 'vibe coding']
+category: 技术
 original: https://juejin.cn/post/7718365486010662963
 ---
 

@@ -3,15 +3,13 @@ import { getCollection } from 'astro:content';
 import Base from '../../layouts/Base.astro';
 
 const posts = (await getCollection('posts')).sort((a, b) => b.data.date.valueOf() - a.data.date.valueOf());
-
-const grouped = new Map<string, typeof posts>();
-for (const post of posts) {
-  const year = String(post.data.date.getUTCFullYear());
-  if (!grouped.has(year)) grouped.set(year, []);
-  grouped.get(year)!.push(post);
-}
-const groups = [...grouped.entries()];
-const mmdd = (d: Date) => `${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`;
+const data = posts.map((p) => ({
+  id: p.id,
+  title: p.data.title,
+  date: p.data.date.toISOString().slice(0, 10),
+  tags: p.data.tags,
+  category: p.data.category || '未分类',
+}));
 ---
 
 <Base title="近期文章">
@@ -28,36 +26,134 @@ const mmdd = (d: Date) => `${String(d.getUTCMonth() + 1).padStart(2, '0')}-${Str
       )
     }
 
-    <div class="year-list">
-      {
-        groups.map(([year, items]) => (
-          <section class="card year-card">
-            <header class="year-head">
-              <h2>{year}</h2>
-              <span>{items.length} 篇</span>
-            </header>
-            <ul class="post-rows">
-              {items.map((post) => (
-                <li>
-                  <a class="post-row" href={`/blog/${post.id}/`}>
-                    <time datetime={post.data.date.toISOString().slice(0, 10)}>{mmdd(post.data.date)}</time>
-                    <span class="dot" aria-hidden="true"></span>
-                    <span class="title">{post.data.title}</span>
-                    <span class="tags">
-                      {post.data.tags.map((tag) => <span class="tag">#{tag}</span>)}
-                    </span>
-                  </a>
-                </li>
-              ))}
-            </ul>
-          </section>
-        ))
-      }
-    </div>
+    {
+      posts.length > 0 && (
+        <>
+          <div class="tabs" id="blog-tabs" role="tablist" aria-label="文章分组方式">
+            <button class="tab" data-mode="day" role="tab">日</button>
+            <button class="tab" data-mode="week" role="tab">周</button>
+            <button class="tab" data-mode="month" role="tab">月</button>
+            <button class="tab active" data-mode="year" role="tab" aria-selected="true">年</button>
+            <button class="tab" data-mode="category" role="tab">分类</button>
+          </div>
+          <div class="year-list" id="blog-groups"></div>
+        </>
+      )
+    }
   </div>
+
+  <script type="application/json" id="posts-data" set:html={JSON.stringify(data)} />
+
+  <script>
+    function initBlog() {
+      const dataEl = document.getElementById('posts-data');
+      const tabsEl = document.getElementById('blog-tabs');
+      const groupsEl = document.getElementById('blog-groups');
+      if (!dataEl || !tabsEl || !groupsEl) return;
+
+      const posts = JSON.parse(dataEl.textContent || '[]');
+      if (tabsEl.dataset.bound) { render('year'); return; }
+      tabsEl.dataset.bound = '1';
+
+      const pad = (n: number) => String(n).padStart(2, '0');
+      const isoWeek = (d: Date) => {
+        const x = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
+        const day = x.getUTCDay() || 7;
+        x.setUTCDate(x.getUTCDate() + 4 - day);
+        const start = new Date(Date.UTC(x.getUTCFullYear(), 0, 1));
+        const week = Math.ceil((((x.getTime() - start.getTime()) / 86400000) + 1) / 7);
+        return `${x.getUTCFullYear()}-W${pad(week)}`;
+      };
+      const keyOf = (p: any, mode: string) => {
+        const d = new Date(p.date + 'T00:00:00Z');
+        if (mode === 'day') return p.date;
+        if (mode === 'week') return isoWeek(d);
+        if (mode === 'month') return p.date.slice(0, 7);
+        if (mode === 'category') return p.category;
+        return p.date.slice(0, 4);
+      };
+      const labelOf = (key: string, mode: string) => {
+        if (mode === 'day') return `${key} 日`;
+        if (mode === 'week') { const [y, w] = key.split('-W'); return `${y}年 第${Number(w)}周`; }
+        if (mode === 'month') { const [y, m] = key.split('-'); return `${y}年 ${Number(m)}月`; }
+        if (mode === 'category') return key;
+        return `${key}年`;
+      };
+      const mmdd = (date: string) => date.slice(5);
+
+      function render(mode: string) {
+        const map = new Map<string, any[]>();
+        for (const p of posts) {
+          const k = keyOf(p, mode);
+          if (!map.has(k)) map.set(k, []);
+          map.get(k)!.push(p);
+        }
+        const entries = [...map.entries()];
+        if (mode === 'category') entries.sort((a, b) => b[1].length - a[1].length);
+        else entries.sort((a, b) => b[0].localeCompare(a[0]));
+
+        groupsEl!.innerHTML = entries
+          .map(([key, items]) => `
+            <section class="card year-card">
+              <header class="year-head">
+                <h2>${labelOf(key, mode)}</h2>
+                <span>${items.length} 篇文章</span>
+              </header>
+              <ul class="post-rows">
+                ${items.map((p) => `
+                  <li>
+                    <a class="post-row" href="/blog/${p.id}/">
+                      <time datetime="${p.date}">${mmdd(p.date)}</time>
+                      <span class="dot" aria-hidden="true"></span>
+                      <span class="title">${p.title}</span>
+                      <span class="tags">${p.tags.map((t: string) => `<span class="tag">#${t}</span>`).join('')}</span>
+                    </a>
+                  </li>`).join('')}
+              </ul>
+            </section>`)
+          .join('');
+      }
+
+      tabsEl!.querySelectorAll('.tab').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          tabsEl!.querySelectorAll('.tab').forEach((b) => b.classList.remove('active'));
+          btn.classList.add('active');
+          render((btn as HTMLElement).dataset.mode!);
+        });
+      });
+      render('year');
+    }
+    initBlog();
+    document.addEventListener('astro:page-load', initBlog);
+  </script>
 </Base>
 
 <style>
+  .tabs {
+    display: inline-flex;
+    gap: 2px;
+    padding: 4px;
+    margin-bottom: 22px;
+    border-radius: 999px;
+    background: var(--card);
+    border: 1px solid var(--border);
+  }
+  .tab {
+    font-family: var(--body);
+    font-size: 13px;
+    color: var(--secondary);
+    background: transparent;
+    border: none;
+    border-radius: 999px;
+    padding: 6px 16px;
+    cursor: pointer;
+    transition: background 0.15s, color 0.15s;
+  }
+  .tab:hover { color: var(--brand); }
+  .tab.active {
+    background: var(--brand);
+    color: #fff;
+  }
   .year-list {
     display: flex;
     flex-direction: column;
