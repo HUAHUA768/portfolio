@@ -1,0 +1,42 @@
+---
+import { getCollection, render } from 'astro:content';
+import Base from '../../layouts/Base.astro';
+
+export async function getStaticPaths() {
+  const posts = await getCollection('posts');
+  return posts.map((post) => ({
+    params: { slug: post.id },
+    props: { post },
+  }));
+}
+
+const { post } = Astro.props;
+const { Content } = await render(post);
+const date = post.data.date.toISOString().slice(0, 10);
+---
+
+<Base title={post.data.title} description={post.data.description}>
+  <div class="wrap">
+    <article class="article">
+      <a class="back" href="/blog/">← 返回文章列表</a>
+      <h1>{post.data.title}</h1>
+      <div class="meta">
+        <time datetime={date}>{date}</time>
+        {post.data.tags.map((tag) => <span class="chip">{tag}</span>)}
+        {
+          post.data.original && (
+            <>
+              <span>·</span>
+              <a class="back" href={post.data.original} target="_blank" rel="noreferrer">
+                原文发表于稀土掘金 ↗
+              </a>
+            </>
+          )
+        }
+      </div>
+      <div class="prose">
+        <Content />
+      </div>
+    </article>
+  </div>
+</Base>

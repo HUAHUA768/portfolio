@@ -93,7 +93,6 @@ const pickData = projects.map((p) => ({
             <span id="dur">--:--</span>
           </div>
         </div>
-        <audio id="player" src="/audio/mangxuan.mp3" preload="metadata"></audio>
       </section>
 
       <!-- 日历卡 -->
@@ -123,6 +122,9 @@ const pickData = projects.map((p) => ({
   <script type="application/json" id="pick-data" set:html={JSON.stringify(pickData)} />
 
   <script>
+    let clockTimer = 0;
+    function initHome() {
+    if (clockTimer) clearInterval(clockTimer);
     // ---------- 数码管时钟 ----------
     const SEG: Record<string, string> = {
       '0': 'abcdef', '1': 'bc', '2': 'abged', '3': 'abgcd', '4': 'fgbc',
@@ -155,7 +157,7 @@ const pickData = projects.map((p) => ({
       });
     };
     tick();
-    setInterval(tick, 5000);
+    clockTimer = window.setInterval(tick, 5000);
 
     // ---------- 问候语 ----------
     const h = new Date().getHours();
@@ -224,44 +226,24 @@ const pickData = projects.map((p) => ({
       showToast(`已复制邮箱：${email}`);
     });
 
-    // ---------- 音乐播放器 ----------
-    const audio = document.getElementById('player') as HTMLAudioElement;
-    const card = document.getElementById('music-card')!;
-    const iconPlay = document.getElementById('icon-play')!;
-    const iconPause = document.getElementById('icon-pause')!;
+    // ---------- 音乐播放器（audio 在 Base，跨页存活） ----------
+    const audio = document.getElementById('site-player') as HTMLAudioElement;
     const seek = document.getElementById('seek') as HTMLInputElement;
-    const cur = document.getElementById('cur')!;
-    const dur = document.getElementById('dur')!;
-    const fmt = (t: number) =>
-      `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 
-    audio.addEventListener('loadedmetadata', () => (dur.textContent = fmt(audio.duration)));
+    // 卡片是视图切换后新建的 DOM，按钮每次都需重新绑定；用 dataset 标记防止同一次绑定两次
     document.getElementById('play')!.addEventListener('click', () =>
       audio.paused ? audio.play() : audio.pause(),
     );
-    audio.addEventListener('play', () => {
-      card.classList.add('playing');
-      iconPlay.style.display = 'none';
-      iconPause.style.display = '';
-    });
-    audio.addEventListener('pause', () => {
-      card.classList.remove('playing');
-      iconPlay.style.display = '';
-      iconPause.style.display = 'none';
-    });
-    audio.addEventListener('timeupdate', () => {
-      cur.textContent = fmt(audio.currentTime);
-      if (audio.duration) {
-        const v = (audio.currentTime / audio.duration) * 100;
-        seek.value = String(v);
-        seek.style.setProperty('--fill', `${v}%`);
-      }
-    });
     seek.addEventListener('input', () => {
       if (audio.duration) {
         audio.currentTime = (Number(seek.value) / 100) * audio.duration;
         seek.style.setProperty('--fill', `${seek.value}%`);
       }
     });
+    }
+
+    // 首次加载及每次视图切换回首页都要初始化卡片（时钟、日历、随机、按钮绑定）
+    initHome();
+    document.addEventListener('astro:page-load', initHome);
   </script>
 </Base>

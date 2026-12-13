@@ -1,6 +1,7 @@
 ---
 import '../styles/global.css';
 import { SITE } from '../data/site';
+import { ClientRouter } from 'astro:transitions';
 
 interface Props {
   title?: string;
@@ -32,11 +33,12 @@ const canonical = new URL(Astro.url.pathname, SITE.url).href;
     <meta property="og:title" content={pageTitle} />
     <meta property="og:description" content={description} />
     <meta property="og:url" content={canonical} />
+    <ClientRouter />
   </head>
   <body>
     <div class="bg"></div>
 
-    <div id="bfc" class="bfc-root bfc-trail-empty bfc-rest" aria-hidden="true">
+    <div id="bfc" class="bfc-root bfc-trail-empty bfc-rest" aria-hidden="true" transition:persist="bfc">
       <div class="bfc-notes"></div>
       <canvas class="bfc-trail"></canvas>
       <div class="bfc-pos">
@@ -78,6 +80,23 @@ const canonical = new URL(Astro.url.pathname, SITE.url).href;
           </div>
         </div>
       </div>
+    </div>
+
+    <audio id="site-player" src="/audio/mangxuan.mp3" preload="metadata" transition:persist="site-player"></audio>
+
+    <div id="mini-player" class="mini-player" aria-hidden="true">
+      <div class="mini-disc" id="mini-disc" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M9 18.5a3 3 0 1 1-2-2.83V5.5l11-2.3v11.3a3 3 0 1 1-2-2.83V6.1L9 7.6v10.9Z" /></svg>
+      </div>
+      <div class="mini-info">
+        <span class="mini-label">NOW PLAYING</span>
+        <span class="mini-title">盲选 <small>· 黄霄雲</small></span>
+        <div class="mini-bar"><i id="mini-fill"></i></div>
+      </div>
+      <button id="mini-toggle" class="mini-toggle" type="button" aria-label="播放/暂停">
+        <svg id="mini-icon-play" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M4 2.5v11l9-5.5-9-5.5Z" /></svg>
+        <svg id="mini-icon-pause" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" style="display:none"><path d="M4 2h3v12H4zM9 2h3v12H9z" /></svg>
+      </button>
     </div>
 
     <slot />
@@ -577,6 +596,57 @@ const canonical = new URL(Astro.url.pathname, SITE.url).href;
         document.addEventListener('fullscreenchange', sync);
         fine.addEventListener('change', sync);
 
+        sync();
+      })();
+    </script>
+
+    <script>
+      // 跨页续播：audio 节点用 transition:persist 存活，这里只负责状态同步与迷你条显隐。
+      (() => {
+        const audio = document.getElementById('site-player') as HTMLAudioElement | null;
+        const mini = document.getElementById('mini-player');
+        if (!audio || !mini) return;
+
+        const fmt = (t: number) =>
+          `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+
+        const isHome = () => location.pathname === '/' || location.pathname === '/index.html';
+        const sync = () => {
+          const playing = !audio.paused;
+          const started = audio.currentTime > 0;
+          mini.classList.toggle('show', !isHome() && started);
+          document.getElementById('mini-icon-play')!.style.display = playing ? 'none' : '';
+          document.getElementById('mini-icon-pause')!.style.display = playing ? '' : 'none';
+          document.getElementById('mini-disc')!.classList.toggle('playing', playing);
+          const fill = document.getElementById('mini-fill')!;
+          fill.style.width = audio.duration ? `${(audio.currentTime / audio.duration) * 100}%` : '0%';
+
+          // 同步首页完整播放器卡片（切换回首页时 DOM 会重建，这里按 id 现取）
+          const card = document.getElementById('music-card');
+          if (card) {
+            card.classList.toggle('playing', playing);
+            document.getElementById('icon-play')!.style.display = playing ? 'none' : '';
+            document.getElementById('icon-pause')!.style.display = playing ? '' : 'none';
+            document.getElementById('cur')!.textContent = fmt(audio.currentTime);
+            document.getElementById('dur')!.textContent = audio.duration ? fmt(audio.duration) : '--:--';
+            const seek = document.getElementById('seek') as HTMLInputElement;
+            if (seek && audio.duration) {
+              const v = (audio.currentTime / audio.duration) * 100;
+              seek.value = String(v);
+              seek.style.setProperty('--fill', `${v}%`);
+            }
+          }
+        };
+
+        document.getElementById('mini-toggle')!.addEventListener('click', () => {
+          audio.paused ? audio.play() : audio.pause();
+        });
+        audio.addEventListener('play', sync);
+        audio.addEventListener('pause', sync);
+        audio.addEventListener('timeupdate', sync);
+        audio.addEventListener('loadedmetadata', sync);
+        // 视图切换后重新判定显隐（pathname 变了），并重新同步重建后的首页卡片
+        document.addEventListener('astro:after-swap', sync);
         sync();
       })();
     </script>
